@@ -1,17 +1,14 @@
-
 -- CONFIGURACAO
 local HABILITADO = true
 local INTERVALO = 120
 local ALTURA = 4
-local TOCHAS = 3
+local LAMPADA = "iluminint:lampada_mese"
 
 -- ESTADO
 local ativo = false
 local jogador_ativo = nil
 local lampada_pos = nil
 local ciclo_id = 0
-
-local LAMPADA = "lanterna:lampada_mese"
 
 -- REGISTRAR LAMPADA DE MESE
 minetest.register_node(LAMPADA, {
@@ -24,7 +21,7 @@ minetest.register_node(LAMPADA, {
     walkable = false,
     pointable = false,
     diggable = false,
-    buildable_to = false,
+    buildable_to = true,
     groups = {
         not_in_creative_inventory = 1
     },
@@ -33,107 +30,44 @@ minetest.register_node(LAMPADA, {
 
 -- REMOVER LAMPADA
 local function remover_lampada()
-    if not lampada_pos then
-        return
-    end
-
-    local node = minetest.get_node_or_nil(lampada_pos)
-
-    if node and node.name == LAMPADA then
+    if not lampada_pos then return end
+    minetest.load_area(lampada_pos)
+    if minetest.get_node(lampada_pos).name == LAMPADA then
         minetest.remove_node(lampada_pos)
     end
-
     lampada_pos = nil
-end
-
--- ENTREGAR TOCHAS
-local function entregar_tochas(player)
-    local inv = player:get_inventory()
-
-    local sobra = inv:add_item(
-        "main",
-        "default:torch " .. TOCHAS
-    )
-
-    if not sobra:is_empty() then
-        minetest.add_item(player:get_pos(), sobra)
-    end
 end
 
 -- EXECUTAR CICLO
 local function executar_ciclo(id)
+    if not ativo or id ~= ciclo_id then return end
 
-    if not ativo or id ~= ciclo_id then
-        return
-    end
-
-    local player = minetest.get_player_by_name(
-        jogador_ativo
-    )
-
+    local player = minetest.get_player_by_name(jogador_ativo)
     if player then
-
         local pos = player:get_pos()
-
-        local destino = vector.round({
-            x = pos.x,
-            y = pos.y + ALTURA,
-            z = pos.z
-        })
-
+        local destino = vector.round(
+            {x = pos.x, y = pos.y + ALTURA, z = pos.z})
         local node = minetest.get_node_or_nil(destino)
 
-        local protegido = minetest.is_protected(
-            destino,
-            jogador_ativo
-        )
-
-        if node and node.name == "air" and not protegido then
-
-            -- GUARDAR COORDENADAS EXATAS
-            lampada_pos = {
-                x = destino.x,
-                y = destino.y,
-                z = destino.z
-            }
-
-            -- CRIAR LAMPADA
-            minetest.set_node(destino, {
-                name = LAMPADA
-            })
-
-        else
-
-            -- POSICAO OCUPADA OU INDISPONIVEL
-            entregar_tochas(player)
-
+        if node and node.name == "air"
+        and not minetest.is_protected(destino, jogador_ativo) then
+            lampada_pos = destino
+            minetest.set_node(destino, {name = LAMPADA})
         end
     end
 
-    -- AGUARDAR 2 MINUTOS
     minetest.after(INTERVALO, function()
-
-        if id ~= ciclo_id then
-            return
-        end
-
-        -- REMOVER LAMPADA ANTERIOR
+        if id ~= ciclo_id then return end
         remover_lampada()
-
-        -- REPETIR
-        if ativo then
-            executar_ciclo(id)
-        end
-
+        if ativo then executar_ciclo(id) end
     end)
 end
 
 -- ATIVAR
-minetest.register_chatcommand("l_on", {
-    description = "Turn on lantern",
-
+minetest.register_chatcommand("ilumi", {
+    description = "Turn on lantern system",
+    params = "",
     func = function(name)
-
         if not HABILITADO then
             return false, "System disabled"
         end
@@ -144,9 +78,7 @@ minetest.register_chatcommand("l_on", {
 
         ativo = true
         jogador_ativo = name
-
         ciclo_id = ciclo_id + 1
-
         executar_ciclo(ciclo_id)
 
         return true, "Lantern enabled"
@@ -154,18 +86,33 @@ minetest.register_chatcommand("l_on", {
 })
 
 -- DESATIVAR
-minetest.register_chatcommand("l_off", {
-    description = "Turning off lantern",
-
+minetest.register_chatcommand("notilumi", {
+    description = "Turn off lantern system",
+    params = "",
     func = function()
-
         ativo = false
         ciclo_id = ciclo_id + 1
-
         remover_lampada()
-
         return true, "Lantern disabled"
     end
 })
-
+--
 dofile(minetest.get_modpath("iluminint") .. "/fixme.lua")
+--
+--Teste excluir lanterna ou desligar servidor, experimental...
+
+--[[
+local function desligar()
+    ativo = false
+    ciclo_id = ciclo_id + 1
+    remover_lampada()
+end
+
+minetest.register_on_leaveplayer(function(player)
+    if player:get_player_name() == jogador_ativo then
+        desligar()
+    end
+end)
+
+minetest.register_on_shutdown(desligar)
+]]
